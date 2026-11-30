@@ -130,6 +130,16 @@ function offeredLevels(configured) {
  * @param {import("@earendil-works/pi-coding-agent").ExtensionAPI} pi
  */
 export default function failoverRouter(pi) {
+  installFailoverRouter(pi, "primary");
+}
+
+/**
+ * @internal Shared by the primary and contextual Pi-BTW extension entrypoints.
+ * @param {import("@earendil-works/pi-coding-agent").ExtensionAPI} pi
+ * @param {"primary"|"btw"} mode
+ */
+export function installFailoverRouter(pi, mode) {
+  const isBtw = mode === "btw";
   const configPath = resolve(expandHome(process.env.PI_FAILOVER_ROUTER_CONFIG || join("~/.pi/agent", DEFAULT_CONFIG_FILE)));
   const speedPath = resolve(
     expandHome(process.env.PI_FAILOVER_ROUTER_SPEED_CACHE || join("~/.pi/agent", DEFAULT_SPEED_FILE)),
@@ -211,15 +221,15 @@ export default function failoverRouter(pi) {
 
   // `pi.log` is not part of Pi's documented extension API, so it may be a no-op.
   // The file is therefore the durable channel: every decision goes to both.
-  const decisionLog = createDecisionLog({
+  const decisionLog = isBtw ? undefined : createDecisionLog({
     path: process.env.PI_FAILOVER_ROUTER_LOG ?? join(homedir(), ".pi", "agent", "failover-router.log"),
   });
   const log = (message) => {
     pi.log?.(message);
-    decisionLog(message);
+    decisionLog?.(message);
   };
 
-  log(`failover-router: build ${buildStamp()} loaded (pid ${process.pid})`);
+  if (!isBtw) log(`failover-router: build ${buildStamp()} loaded (pid ${process.pid})`);
   let virtuals = [];
   try {
     virtuals = loadRouterConfig(configPath);
@@ -230,16 +240,21 @@ export default function failoverRouter(pi) {
   }
   if (virtuals.length === 0) return;
 
-  speedCache = readSpeedCache(speedPath, { readFile: readFileSync }) ?? emptyCache();
-  localPrices = readPriceCache(pricePath, { readFile: readFileSync }) ?? emptyPriceCache();
+  const readLocalSnapshots = () => {
+    speedCache = readSpeedCache(speedPath, { readFile: readFileSync }) ?? emptyCache();
+    localPrices = readPriceCache(pricePath, { readFile: readFileSync }) ?? emptyPriceCache();
+  };
+  readLocalSnapshots();
   const refs = [...new Set(virtuals.flatMap(def => def.chain.map(step => step.model)))];
   const priceKey = process.env.SUBROUTER_API_KEY?.trim();
   const sharedOnly = Boolean(priceKey || process.env.SUBROUTER_PRICE_CACHE_DIR);
   const publicRefs = sharedOnly ? refs.filter(ref => !/^subrouter-[^/]+\//.test(ref)) : refs;
-  const sharedPrices = createSharedPrices({ dir: sharedPriceDir(), refs, apiKey: priceKey,
+  const sharedDir = sharedPriceDir();
+  const sharedPrices = isBtw ? undefined : createSharedPrices({ dir: sharedDir, refs, apiKey: priceKey,
     fetchImpl: pi.subrouterFetch ?? globalThis.fetch, log });
   const mergePrices = () => {
-    const shared = sharedPrices.snapshot();
+    // The constructor only reads existing files; start() is primary-only.
+    const shared = (sharedPrices ?? createSharedPrices({ dir: sharedDir, refs })).snapshot();
     const legacy = sharedOnly ? prunePriceCache(localPrices, publicRefs) : localPrices;
     priceCache = { ...legacy, updatedAt: Math.max(legacy.updatedAt, shared.updatedAt),
       prices: { ...legacy.prices, ...shared.prices } };
@@ -252,6 +267,7 @@ export default function failoverRouter(pi) {
    * there is contained: showing the card must never change a routing decision.
    */
   const publishChannels = () => {
+    if (isBtw) return;
     try {
       pi.events?.emit?.(
         CHANNELS_SNAPSHOT_EVENT,
@@ -438,7 +454,9 @@ export default function failoverRouter(pi) {
       const waitMs = Math.max(0, (cooldowns.get(step.model) ?? 0) - Date.now());
       if (waitMs === 0) return dispatch();
       log(`failover-router: ${key} waiting ${waitMs} ms for ${step.model}; pass ${pass + 1}/4 (cancel to stop)`);
-      try { ctx?.ui?.setStatus?.("failover-router", `Channel recovery: waiting ${Math.ceil(waitMs / 1000)}s, pass ${pass + 1}/4`); } catch {}
+      if (!isBtw) {
+        try { ctx?.ui?.setStatus?.("failover-router", `Channel recovery: waiting ${Math.ceil(waitMs / 1000)}s, pass ${pass + 1}/4`); } catch {}
+      }
       const controller = new AbortController();
       const waiting = { state, controller, observers: new Set() };
       // Another virtual can extend the shared physical cooldown while this
@@ -454,7 +472,9 @@ export default function failoverRouter(pi) {
       waiting.promise = Promise.resolve(awaitDeadline()).finally(() => {
         if (recoveryWaits.get(key) === waiting) {
           recoveryWaits.delete(key);
-          try { ctx?.ui?.setStatus?.("failover-router", undefined); } catch {}
+          if (!isBtw) {
+            try { ctx?.ui?.setStatus?.("failover-router", undefined); } catch {}
+          }
         }
       });
       recoveryWaits.set(key, waiting);
@@ -688,6 +708,11 @@ export default function failoverRouter(pi) {
   // A real new prompt is distinct from a boundary marker, which fires no input
   // hooks. Clear exhausted episodes here, not on reason:user (markers use it too).
   pi.on?.("before_agent_start", () => {
+    // Keep the child current at new prompts, not on retries or continuations.
+    if (isBtw) {
+      readLocalSnapshots();
+      mergePrices();
+    }
     for (const key of recovery.keys()) clearRecovery(key);
     physicalRecovery.clear();
     physicalWaits.clear();
@@ -703,6 +728,10 @@ export default function failoverRouter(pi) {
     const bypass = bypassReport(ctx?.model);
     if (bypass) log(bypass);
   });
+
+  // Both modes reach the native routing and recovery hooks above. Only the
+  // primary owns cache persistence, background refresh and Channels repairs.
+  if (isBtw) return;
 
   /**
    * Keeps the Channels card installed. Pi documents no integrity check for

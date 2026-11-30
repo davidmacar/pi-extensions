@@ -75,10 +75,9 @@ This extension reads the raw message instead.
   deadline the router rechecks the shared physical channel's deadline: another virtual's
   failure may have extended it, in which case it waits abortably for the new deadline without
   polling. Repeated settle hooks add only one continuation marker;
-- announces the code it loaded, once per load, as
-  `failover-router: build <8 hex> loaded (pid <n>)`. The stamp is a hash of `index.js` plus
-  every Pi and shared module, so it changes with any edit: `"the fix did not help"` and "the fix
-  is not loaded" are no longer the same sentence;
+- in the primary session, announces the code it loaded as
+  `failover-router: build <8 hex> loaded (pid <n>)`. The stamp hashes `index.js` and the Pi and
+  shared helper modules, so you can tell whether the expected router code was loaded;
 - keeps the model that failed when it will not rotate, so you see the real error instead
   of a silently different channel.
 
@@ -210,6 +209,39 @@ only trusts the five levels these providers accept.
 
 2. Write the config file (see above).
 3. `/reload`, then pick the virtual model with `/model` — it appears as `router/sol-barato`.
+
+### Contextual Pi-BTW (0.8.1)
+
+Pi-BTW does not automatically load the parent session's extensions. To use
+`router/sol-rapido` or `router/deepseek-rapido` in a contextual `/btw`, `/side`, or tangent,
+merge the absolute path to **`btw.js`** into the top-level `extensions` array in
+`~/.pi/agent/btw.json`. For a new file, the complete configuration is:
+
+```json
+{
+  "extensions": ["/absolute/path/to/ai-extensions/failover-router/pi/btw.js"]
+}
+```
+
+In an existing file, append the path once, preserving other `extensions` entries, or add the
+array if it is missing. If a trusted project has its own `.pi/btw.json` `extensions` array,
+that list replaces the global list; add the companion there too. Keep `index.js` in the
+primary Pi `settings.json`; do not put it in BTW's extension list.
+
+Select a virtual model in the parent with `/model` and run `/btw:model clear` to remove any
+BTW-only override and inherit that selection. For an explicit BTW-only virtual selection,
+use `/btw:model router sol-rapido pi-virtual` or `/btw:model router deepseek-rapido pi-virtual`.
+Changing the BTW model recreates its child on the next prompt without clearing the thread.
+A physical override bypasses virtual ranking and rotation.
+
+BTW loads the companion before the child prompt, so Pi routes to the physical provider before
+checking authentication. No API key for `router` is needed; physical providers still need their
+ordinary credentials. The child refreshes its read-only speed and local/shared price snapshots
+from disk at each new side prompt, not on retries or continuations. The primary session owns
+probes, marketplace refreshes, cache and decision-log writes, and Channels card updates and repairs.
+
+`/btw:ask` and `/btw:summarize` do not load these child extensions. This setup does not
+make virtual routes work in either command; select a supported physical model first.
 
 ## Verify it is live
 
