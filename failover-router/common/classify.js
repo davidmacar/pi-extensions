@@ -24,7 +24,7 @@ const RULES = [
     // This is channel-owned, not request-owned: another channel can serve it.
     kind: "channel_capability",
     pattern:
-      /requires responses|only supports chat completions|does not support|not supported by this (?:account|channel)|无可用渠道|bad_response_status_code/i,
+      /requires responses|only supports chat completions|does not support|not supported by this (?:account|channel)|无可用渠道/i,
   },
   {
     // Stream died after the response started.
@@ -81,6 +81,13 @@ const RULES = [
     pattern: /当前请求未成功[\s\S]{0,200}未归类错误|未归类错误[\s\S]{0,200}当前请求未成功/,
   },
   {
+    // Some OpenAI-compatible gateways discard the envelope and leave Pi only
+    // this provider error name. It is still a gateway/provider failure, not a
+    // malformed request; request-shaped checks above retain precedence.
+    kind: "upstream_openai_error",
+    pattern: /\b(?:openai_error|bad_response_status_code)\b/i,
+  },
+  {
     // The upstream gateway could not execute the request. Keep this specific:
     // neither phrase alone establishes that another channel can fix it.
     kind: "upstream_request_failed",
@@ -113,6 +120,7 @@ const ROTATABLE = new Set([
   "timeout",
   "provider_unavailable",
   "upstream_unclassified",
+  "upstream_openai_error",
   "upstream_request_failed",
 ]);
 

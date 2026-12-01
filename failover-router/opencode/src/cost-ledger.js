@@ -15,7 +15,7 @@ const MAX_AMOUNT = 1_000_000_000;
 const validCount = value => Number.isSafeInteger(value) && value >= 0 && value <= MAX_COUNTER;
 const safeName = value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value) ? value : null;
 const counter = value => validCount(value) ? value : null;
-const failureKinds = new Set(["aborted", "unknown", "empty", "request_invalid", "channel_capability", "content_policy", "incomplete_stream", "network", "provider_unavailable", "rate_limit", "auth", "quota", "timeout", "upstream_unclassified", "upstream_request_failed"]);
+const failureKinds = new Set(["aborted", "unknown", "empty", "request_invalid", "channel_capability", "content_policy", "incomplete_stream", "network", "provider_unavailable", "rate_limit", "auth", "quota", "timeout", "upstream_unclassified", "upstream_openai_error", "upstream_request_failed"]);
 
 export function normalizeUsage(protocol, usage) {
   if (!usage || typeof usage !== "object" || Array.isArray(usage)) {

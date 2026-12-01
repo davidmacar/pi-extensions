@@ -147,6 +147,24 @@ test("a channel-capability retry rotates to the next candidate", () => {
   assert.equal(out.model.provider, "subrouter-000");
 });
 
+test("a bare openai_error retry rotates after the gateway strips its envelope", () => {
+  const { registered, ctx } = boot();
+  registered[0].route({ reason: "user", messages: [] }, ctx);
+  const out = registered[0].route(
+    {
+      reason: "retry",
+      messages: [],
+      failed: {
+        model: { provider: "subrouter-best", id: "gpt-6.2-sol" },
+        thinkingLevel: "xhigh",
+        message: { stopReason: "error", errorMessage: "openai_error" },
+      },
+    },
+    ctx,
+  );
+  assert.equal(out.model.provider, "subrouter-000");
+});
+
 test("an incomplete-stream retry rotates", () => {
   const { registered, ctx } = boot();
   const out = registered[0].route(
@@ -510,6 +528,30 @@ test("an unretryable stream failure moves the next request to the following chan
   assert.equal(second.model.provider, "subrouter-000");
 });
 
+test("a bare openai_error terminal failure requests continuation", () => {
+  const { registered, handlers, logs, ctx } = deadEndHarness();
+  ctx.model = { provider: "router", id: "sol" };
+  const cheap = registered.find((r) => r.id === "sol");
+  const first = cheap.route({ reason: "user", thinkingLevel: "high", messages: [] }, ctx);
+  assert.equal(first.model.provider, "subrouter-best");
+
+  handlers.get("agent_end")({
+    messages: [{ ...STREAM_FAILED, errorMessage: "Error: openai_error" }],
+  }, ctx);
+  const settle = handlers.get("agent_before_settle")({
+    outcome: "error",
+    continue: false,
+    entries: [],
+    context: { canContinue: false },
+  });
+  assert.equal(settle?.continue, true);
+  assert.equal(settle.entries[0].type, "custom_message");
+  assert.match(logs.join("\\n"), /upstream_openai_error/);
+
+  const second = cheap.route({ reason: "continuation", thinkingLevel: "high", messages: [] }, ctx);
+  assert.equal(second.model.provider, "subrouter-000");
+});
+
 test("a request-shaped failure does not take over", () => {
   const { handlers, logs, ctx } = deadEndHarness();
   ctx.model = { provider: "router", id: "sol" };
@@ -867,6 +909,22 @@ test("the upstream do-request failure is made retryable and taken over", () => {
 
   fire("agent_end", { messages: [message] }, { model: { provider: "router", id: "sol" } });
   const recorded = logs.find(l => l.includes("failure recorded") && l.includes("upstream_request_failed"));
+  assert.ok(recorded, `expected classification to be recorded, got: ${logs.join(" | ")}`);
+  const takeover = logs.find(l => l.includes("taking over"));
+  assert.ok(takeover, `expected terminal takeover, got: ${logs.join(" | ")}`);
+  assert.doesNotMatch(takeover, /next subrouter-fxpayback\/gpt-6\.2-sol/);
+});
+
+test("the bare openai_error is made retryable and taken over", () => {
+  const message = { ...http2Failure, errorMessage: "Error: openai_error" };
+  const { fire, logs } = boot();
+  const [replacement] = fire("message_end", { message });
+  assert.ok(replacement, "expected the bare provider error to be annotated for Pi's retry");
+  assert.ok(replacement.errorMessage.startsWith(message.errorMessage));
+  assert.match(replacement.errorMessage, /upstream_stream_read_error/);
+
+  fire("agent_end", { messages: [message] }, { model: { provider: "router", id: "sol" } });
+  const recorded = logs.find(l => l.includes("failure recorded") && l.includes("upstream_openai_error"));
   assert.ok(recorded, `expected classification to be recorded, got: ${logs.join(" | ")}`);
   const takeover = logs.find(l => l.includes("taking over"));
   assert.ok(takeover, `expected terminal takeover, got: ${logs.join(" | ")}`);

@@ -35,11 +35,23 @@ The paired phrases `upstream error` and `do request failed` are classified as `u
 
 As with the Chinese envelope, request-shaped checks run first and more specific transport, authentication, quota, timeout, or provider-unavailable rules retain their own classifications when present.
 
+## Bare OpenAI-compatible gateway error
+
+Some SubRouter channels discard the original gateway envelope and leave Pi only:
+
+> Error: openai_error
+
+The same gateway can also preserve a wrapper such as:
+
+> 400: {"message":"openai_error","type":"bad_response_status_code","param":"","code":"bad_response_status_code"}
+
+Both forms are classified as `upstream_openai_error`. This is a rotatable upstream/provider failure, so the router records the failed channel, annotates the message when Pi's native retry path needs the marker, and continues through the configured chain. The rule is intentionally placed after request-shaped checks: an error that also contains a recognized context-length, malformed-request, or missing-field failure remains non-rotatable.
+
 ## Implementation and verification
 
-- Classifier rules and rotatable kinds: `lib/classify.js`.
-- Classification examples and safety-boundary tests: `test/classify.test.js`, for both envelopes.
-- Retry annotation and terminal-takeover coverage: `test/router.test.js`.
+- Classifier rules and rotatable kinds: `common/classify.js`.
+- Classification examples and safety-boundary tests: `pi/test/classify.test.js`, for the documented gateway forms.
+- Retry annotation and terminal-takeover coverage: `pi/test/router.test.js`.
 - Run the extension suite from this directory with `npm test`.
 
 These behaviors are based on user-reported responses, the local session/log evidence described above, and local automated tests; no live provider request or independent provider diagnosis was performed.

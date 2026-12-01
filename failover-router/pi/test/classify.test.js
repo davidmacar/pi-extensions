@@ -21,6 +21,25 @@ test("mid-stream 499 with a closed http2 body rotates", () => {
   assert.equal(r.kind, "incomplete_stream");
 });
 
+test("the provider's bare openai_error rotates", () => {
+  for (const body of [
+    "Error: openai_error",
+    "Error: bad_response_status_code",
+    '400: {"message":"openai_error","type":"bad_response_status_code","param":"","code":"bad_response_status_code"}',
+  ]) {
+    const r = classifyFailure(body);
+    assert.equal(r.rotate, true, body);
+    assert.equal(r.kind, "upstream_openai_error", body);
+    assert.equal(r.annotate, true, body);
+  }
+});
+
+test("an OpenAI-compatible gateway marker does not override a context error", () => {
+  const r = classifyFailure("400 openai_error: context_length_exceeded");
+  assert.equal(r.rotate, false);
+  assert.equal(r.kind, "request_invalid");
+});
+
 test("the provider's unclassified-request envelope rotates without depending on request_id", () => {
   const body = "Error: 当前请求未成功。 原因：请求处理过程中出现未归类错误。 解决方案：请稍后重试；如果问题持续，请带 request_id 联系客服排查。 request_id: 202611211239031829861288268d9d6npAmIEqM";
   const r = classifyFailure(body);

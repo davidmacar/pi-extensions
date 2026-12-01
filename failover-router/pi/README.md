@@ -21,10 +21,12 @@ Everything else stops the run where it is. These real provider/channel responses
 | `Invalid prompt: your prompt was flagged as potentially violating our usage policy.` (400, `invalid_request_error`) | `invalid_request` | **no** |
 | `当前请求未成功。原因：请求处理过程中出现未归类错误。…` (gateway error envelope) | `upstream_unclassified` | **yes** |
 | `upstream error: do request failed (request id: …)` (gateway error envelope) | `upstream_request_failed` | **yes** |
+| `Error: openai_error` or `bad_response_status_code` envelope | `upstream_openai_error` | **yes** |
 
-The first three are **channel** problems: the same model on another channel can work. The
-classifier cannot tell, because it only reads the label. The unclassified gateway envelope is
-handled as a transient upstream failure, while request-shaped failures still take precedence.
+These are **provider/channel** problems: the same model on another channel can work. The
+classifier cannot tell from Pi's built-in category alone, because it only reads the label. The
+unclassified and bare OpenAI-compatible gateway envelopes are handled as transient upstream
+failures, while request-shaped failures still take precedence.
 This extension reads the raw message instead.
 
 ## What it does
@@ -35,7 +37,7 @@ This extension reads the raw message instead.
 - **rotates** to the next candidate when the failure is channel-owned or transient;
 - **refuses to rotate** when the failure is request-shaped (context length, malformed
   payload, missing field, unknown), because every model would fail the same way;
-- **recognizes the reported gateway envelopes.** The Chinese pair `当前请求未成功` + `未归类错误` is classified as `upstream_unclassified`; the English pair `upstream error` + `do request failed` is classified as `upstream_request_failed`. Their varying request IDs are ignored. Generic fragments alone remain `unknown`, and request-shaped failures still take precedence. Both kinds are annotated for Pi's retry and handled by the same bounded terminal takeover as other rotatable channel errors. See [failure classification](docs/failure-classification.md) for the rules and limits;
+- **recognizes the reported gateway envelopes.** The Chinese pair `当前请求未成功` + `未归类错误` is classified as `upstream_unclassified`; the English pair `upstream error` + `do request failed` is classified as `upstream_request_failed`; and the bare `openai_error`/`bad_response_status_code` form is classified as `upstream_openai_error`. Their varying request IDs are ignored. Generic fragments alone remain `unknown`, and request-shaped failures still take precedence. All three kinds are annotated for Pi's retry and handled by the same bounded terminal takeover as other rotatable channel errors. See [failure classification](docs/failure-classification.md) for the rules and limits;
 - **takes over failures Pi refuses to retry.** Pi has its own provider-error retry policy, but
   channel rotation is planned once in this extension and shared by native retries and the
   final-settle takeover. For a terminal error, `agent_end` records the next eligible channel;
@@ -240,5 +242,5 @@ Run those directly with `node --test failover-router/pi/test/recovery.test.js`. 
   never invokes or replays tools itself. The continuation asks the model to preserve completed
   actions, but cannot guarantee what new tool calls the model will choose.
 - A request-shaped failure is never retried elsewhere, by design. If a real channel defect
-  ever produces a request-shaped label not covered in `lib/classify.js`, add the marker
+  ever produces a request-shaped label not covered in `common/classify.js`, add the marker
   there **with a test** rather than loosening the generic patterns. The reported Chinese gateway envelope is a specific exception documented in [failure classification](docs/failure-classification.md).

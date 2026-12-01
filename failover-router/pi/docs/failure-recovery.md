@@ -59,6 +59,10 @@ on `subrouter-xcgx`:
 22:08:41.427 rotation recorded; Pi will not continue automatically
 ```
 
+That historical log used the then-current `channel_capability` label. The current
+classifier uses `upstream_openai_error` for the same gateway marker when no explicit
+capability wording is present; both classifications remain rotatable.
+
 Established: the classifier recognised the failure as channel-owned, the
 `agent_end` takeover picked the next channel, and the takeover then declined to
 continue because of the pre-entry `canContinue` flag (see §4). The decision log
