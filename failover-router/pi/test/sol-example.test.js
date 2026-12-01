@@ -25,7 +25,7 @@ test("Sol examples retain the cost and speed routes with all six replacement cha
   }
 });
 
-test("DeepSeek examples keep their previous routes and channel order", () => {
+test("DeepSeek examples expose low, high and max without changing channel order", () => {
   const virtuals = loadRouterConfig(configPath);
   const chain = ["znu", "stableai", "relai", "lingai"].map((channel) => ({
     model: `subrouter-${channel}/deepseek-v4.1-flash-1017`,
@@ -34,7 +34,7 @@ test("DeepSeek examples keep their previous routes and channel order", () => {
     const route = virtuals.find((v) => v.id === id);
     assert.equal(route.order, order);
     assert.deepEqual(route.chain, chain);
-    assert.deepEqual(route.thinkingLevels, ["high", "max"]);
+    assert.deepEqual(route.thinkingLevels, ["low", "high", "max"]);
     assert.equal(route.contextWindow, 1000000);
     assert.equal(route.maxTokens, 384000);
   }

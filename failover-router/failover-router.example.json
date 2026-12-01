@@ -47,6 +47,7 @@
       "description": "Canales de deepseek-v4.",
       "order": "cost",
       "thinkingLevels": [
+        "low",
         "high",
         "max"
       ],
@@ -118,6 +119,7 @@
       "description": "Los mismos canales de deepseek-v4.",
       "order": "speed",
       "thinkingLevels": [
+        "low",
         "high",
         "max"
       ],
