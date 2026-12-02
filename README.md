@@ -6,6 +6,7 @@ Extensions for Pi and OpenCode, with shared logic where the two runtimes have eq
 | --- | --- | --- |
 | [Failover Router](./failover-router) | [Native extension](./failover-router/pi) | [Server plugin](./packages/opencode-failover-router) or [standalone gateway](./failover-router/opencode) |
 | [Telegram notifier](./pi-telegram-notifier) | Native extension | Not included |
+| [Profile switcher](./pi-profile-switcher) | Native extension | Not included |
 | [Channels card](./patches/gentle-pi-channels) | Gentle Shell patch | Not included |
 
 ## Failover Router layout
@@ -35,6 +36,7 @@ Restart Pi after editing extension code: `/reload` recreates extension instances
 ```sh
 npm --prefix failover-router test
 npm --prefix pi-telegram-notifier test
+npm --prefix pi-profile-switcher test
 node patches/gentle-pi-channels/verify.mjs
 ```
 
