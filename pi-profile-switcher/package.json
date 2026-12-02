@@ -1,0 +1,15 @@
+{
+  "name": "pi-profile-switcher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pi extension that cycles gentle-ai agent model profiles in the running session.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "check": "node --test \"test/**/*.test.js\""
+  }
+}
