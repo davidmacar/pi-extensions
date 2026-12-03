@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import failoverRouter, { MEASURE_WAIT_MS, noteFailure } from "../index.js";
+import { CHANNELS_SNAPSHOT_EVENT } from "../lib/channels-snapshot.js";
 
 // A test run must never append to the user's real decision log: that file is the
 // record a later diagnosis reads, and test noise buries the real decisions.
@@ -1065,4 +1066,73 @@ test("the probe writes its messages to the decision log, not only to pi.log", as
     /speed probe .*tok\/s/,
     "a measurement must leave a durable record of what it measured",
   );
+});
+
+// ---------------------------------------------------------------------------
+// Channels-card publishing. The snapshot only feeds another extension's rail,
+// and Pi tears this router instance down on reload or session replacement: a
+// price refresh already in flight can land afterwards with a `pi` Pi has
+// invalidated. Emitting then throws "extension ctx is stale" or, worse, paints
+// the replacement session's card with channels this instance no longer owns.
+
+/** Installs the router with a recording event bus and the given price fetch. */
+function bootWithEvents(emit, subrouterFetch) {
+  const h = harness({ config, catalog, subrouterFetch });
+  h.pi.events = { emit };
+  const path = join(tmpdir(), `pi-failover-router-channels-${process.pid}-${Math.random().toString(36).slice(2)}.json`);
+  const pricePath = join(tmpdir(), `pi-failover-router-channels-price-${process.pid}-${Math.random().toString(36).slice(2)}.json`);
+  writeFileSync(path, JSON.stringify(config));
+  process.env.PI_FAILOVER_ROUTER_CONFIG = path;
+  process.env.PI_FAILOVER_ROUTER_PRICE_CACHE = pricePath;
+  failoverRouter(h.pi);
+  delete process.env.PI_FAILOVER_ROUTER_CONFIG;
+  delete process.env.PI_FAILOVER_ROUTER_PRICE_CACHE;
+  return h;
+}
+
+const noPrices = async () => ({ ok: false, status: 500, json: async () => ({}) });
+
+test("a session torn down mid-refresh stops repainting the channels card", async () => {
+  const snapshots = [];
+  let resolveFetch;
+  const pending = new Promise((resolve) => { resolveFetch = resolve; });
+  const h = bootWithEvents(
+    (name) => { if (name === CHANNELS_SNAPSHOT_EVENT) snapshots.push(name); },
+    async () => pending,
+  );
+  h.fire("session_start", { reason: "startup" });
+  const paintedBeforeShutdown = snapshots.length;
+  h.fire("session_shutdown", { reason: "reload" });
+  resolveFetch({ ok: true, status: 200, json: async () => ({ success: true, data: [
+    { provider_slug: "best", model_name: "gpt-6.2-sol", input_price: 4, price_currency: "USD" },
+  ] }) });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(
+    snapshots.length,
+    paintedBeforeShutdown,
+    "a session Pi already tore down must not paint the replacement session's card",
+  );
+});
+
+test("a starting session repaints the card for a shell that loaded later", () => {
+  const snapshots = [];
+  const h = bootWithEvents((name) => { if (name === CHANNELS_SNAPSHOT_EVENT) snapshots.push(name); }, noPrices);
+  const paintedAtInstall = snapshots.length;
+  h.fire("session_start", { reason: "startup" });
+  assert.ok(
+    snapshots.length > paintedAtInstall,
+    "session_start is the earliest moment a late-loading shell and this router are both live",
+  );
+});
+
+test("a stale extension context retires the publisher instead of retrying it", () => {
+  let attempts = 0;
+  const h = bootWithEvents((name) => {
+    if (name !== CHANNELS_SNAPSHOT_EVENT) return;
+    attempts += 1;
+    throw new Error("This extension ctx is stale after session replacement or reload.");
+  }, noPrices);
+  assert.equal(attempts, 1);
+  h.fire("session_start", { reason: "resume" });
+  assert.equal(attempts, 1, "one stale emit means the instance is gone; a retry can only throw again");
 });

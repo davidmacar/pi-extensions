@@ -161,6 +161,13 @@ export function installFailoverRouter(pi, mode) {
   let measurement = null;
   /** The price refresh in flight, if any. */
   let priceRefresh = null;
+  /**
+   * Set once Pi has torn this instance down (reload, new session, resume, fork,
+   * quit) or once the bus rejects an emit as stale. Work already in flight — a
+   * price refresh, a speed probe — can land afterwards, but it must not touch a
+   * `pi` Pi has invalidated: the replacement instance owns the card from then on.
+   */
+  let retired = false;
   const recovery = new Map();
   const physicalRecovery = new Map();
   const physicalWaits = new Map();
@@ -267,15 +274,19 @@ export function installFailoverRouter(pi, mode) {
    * there is contained: showing the card must never change a routing decision.
    */
   const publishChannels = () => {
-    if (isBtw) return;
+    if (isBtw || retired) return;
     try {
       pi.events?.emit?.(
         CHANNELS_SNAPSHOT_EVENT,
         buildChannelsSnapshot({ virtuals, speedCache, priceCache, cooldowns, lastRouted, now: Date.now() }),
       );
     } catch (error) {
+      // A throw here means the bus no longer belongs to this session. Retrying
+      // only throws again on every later refresh, so retire once and let the
+      // replacement instance paint instead.
+      retired = true;
       const message = error instanceof Error ? error.message : String(error);
-      log(`failover-router: could not publish the channel snapshot: ${message}`);
+      log(`failover-router: stopped publishing the channel snapshot from this session: ${message}`);
     }
   };
   publishChannels();
@@ -725,6 +736,9 @@ export function installFailoverRouter(pi, mode) {
     for (const key of recovery.keys()) clearRecovery(key);
     for (const def of virtuals) resetRecovery.add(virtualKey(def));
     published = false;
+    // A shell that loaded after this extension has been subscribed since its own
+    // load, and Pi emits no snapshot history: repaint once the session is live.
+    publishChannels();
     const bypass = bypassReport(ctx?.model);
     if (bypass) log(bypass);
   });
@@ -845,6 +859,7 @@ export function installFailoverRouter(pi, mode) {
     }
   });
   pi.on?.("session_shutdown", () => {
+    retired = true;
     if (priceTimer !== undefined) clearInterval(priceTimer);
     priceTimer = undefined;
     sharedPrices.stop();
