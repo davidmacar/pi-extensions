@@ -58,6 +58,8 @@ const ROTATING = [
   [400, "overloaded_error", "provider_unavailable"],
 ];
 const NON_ROTATING = [
+  ["分组 provider:fate86 下模型 gpt-6.2-sol 的可用渠道不存在（retry） (request id: fixture)", "unknown"],
+  ["请求参数不正确，请检查请求体后重试。原因：请求中存在目标接口不支持的字段、缺少必填字段，或 JSON 格式不完整。解决方案：移除不支持的参数后重试。", "unknown"],
   ["context_length_exceeded: maximum context length", "request_invalid"],
   ["Invalid JSON in request body", "request_invalid"],
   ["missing required field: messages", "request_invalid"],

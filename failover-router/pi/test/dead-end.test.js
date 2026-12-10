@@ -19,6 +19,28 @@ test("the real stream failure is a rotation the router should take over", () => 
   assert.equal(verdict.id, "gpt-6.2-sol");
 });
 
+test("gateway no-available-channel errors are rotations the router should take over", () => {
+  const verdict = resolveDeadEnd({
+    ...STREAM_FAILURE,
+    errorMessage:
+      "分组 provider:fate86 下模型 gpt-6.2-sol 的可用渠道不存在（retry） (request id: fixture)",
+  });
+  assert.equal(verdict.rotate, true);
+  assert.equal(verdict.kind, "channel_capability");
+  assert.equal(verdict.provider, "subrouter-fxpayback");
+  assert.equal(verdict.id, "gpt-6.2-sol");
+});
+
+test("gateway parameter diagnostics are rotations the router should take over", () => {
+  const verdict = resolveDeadEnd({
+    ...STREAM_FAILURE,
+    errorMessage:
+      "Error: 请求参数不正确，请检查请求体后重试。 原因：请求中存在目标接口不支持的字段、缺少必填字段，或 JSON 格式不完整。 解决方案：请按目标接口文档检查参数名、字段类型和 JSON 格式；移除不支持的参数后重试。 request_id: fixture",
+  });
+  assert.equal(verdict.rotate, true);
+  assert.equal(verdict.kind, "channel_capability");
+});
+
 test("a request-shaped failure at the dead end is not rotated", () => {
   const verdict = resolveDeadEnd({
     ...STREAM_FAILURE,

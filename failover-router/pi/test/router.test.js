@@ -148,6 +148,50 @@ test("a channel-capability retry rotates to the next candidate", () => {
   assert.equal(out.model.provider, "subrouter-000");
 });
 
+test("gateway no-available-channel errors advance the configured chain", () => {
+  const { registered, ctx } = boot();
+  registered[0].route({ reason: "user", messages: [] }, ctx);
+  const out = registered[0].route(
+    {
+      reason: "retry",
+      messages: [],
+      failed: {
+        model: { provider: "subrouter-best", id: "gpt-6.2-sol" },
+        thinkingLevel: "xhigh",
+        message: {
+          stopReason: "error",
+          errorMessage:
+            "分组 provider:fate86 下模型 gpt-6.2-sol 的可用渠道不存在（retry） (request id: 20261210110753607263673vRQ5WiVr)",
+        },
+      },
+    },
+    ctx,
+  );
+  assert.equal(out.model.provider, "subrouter-000");
+});
+
+test("gateway parameter diagnostics advance the configured chain", () => {
+  const { registered, ctx } = boot();
+  registered[0].route({ reason: "user", messages: [] }, ctx);
+  const out = registered[0].route(
+    {
+      reason: "retry",
+      messages: [],
+      failed: {
+        model: { provider: "subrouter-best", id: "gpt-6.2-sol" },
+        thinkingLevel: "xhigh",
+        message: {
+          stopReason: "error",
+          errorMessage:
+            "请求参数不正确，请检查请求体后重试。原因：请求中存在目标接口不支持的字段、缺少必填字段，或 JSON 格式不完整。解决方案：移除不支持的参数后重试。",
+        },
+      },
+    },
+    ctx,
+  );
+  assert.equal(out.model.provider, "subrouter-000");
+});
+
 test("a bare openai_error retry rotates after the gateway strips its envelope", () => {
   const { registered, ctx } = boot();
   registered[0].route({ reason: "user", messages: [] }, ctx);

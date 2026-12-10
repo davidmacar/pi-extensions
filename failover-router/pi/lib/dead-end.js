@@ -13,7 +13,7 @@
  * This module decides what the router should do at that dead end, from the
  * assistant message alone.
  */
-import { classifyFailure } from "../../common/classify.js";
+import { classifyPiFailure as classifyFailure } from "./failure-classification.js";
 
 /**
  * @param {unknown} message an AssistantMessage that ended the run
