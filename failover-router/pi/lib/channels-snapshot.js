@@ -23,6 +23,8 @@ export const CHANNELS_SNAPSHOT_EVENT = "gentle-pi:channels-sidebar/v2";
 
 /** Shared contract limit: each card section shows three channels. */
 export const CHANNELS_SHOWN = 3;
+/** Keep provider diagnostics within the Channels consumer's bounded text contract. */
+export const CHANNEL_NOTE_MAX_LENGTH = 200;
 
 const providerOf = (ref) => ref.slice(0, Math.max(0, ref.indexOf("/")));
 const modelOf = (ref) => ref.slice(ref.indexOf("/") + 1);
@@ -66,6 +68,7 @@ function describeModel({ model, virtualId, order, refs, speedCache, priceCache, 
         : typeof speed === "number"
           ? "ready"
           : "unmeasured";
+    const note = typeof attempt?.message === "string" ? attempt.message.trim().slice(0, CHANNEL_NOTE_MAX_LENGTH) : "";
     return {
       ref,
       channel: channelName(ref),
@@ -74,7 +77,7 @@ function describeModel({ model, virtualId, order, refs, speedCache, priceCache, 
       measuredAt: typeof entry?.measuredAt === "number" ? entry.measuredAt : null,
       ...(order === "cost" ? { price: priceFor(priceCache, ref) ?? null } : {}),
       ...(cooling ? { cooldownMs: until - now } : {}),
-      ...(state === "failed" && typeof attempt?.message === "string" ? { note: attempt.message } : {}),
+      ...(state === "failed" && note ? { note } : {}),
     };
   });
   // The routed channel keeps the card honest only while it is usable; otherwise
@@ -197,6 +200,7 @@ export function isChannelsSnapshot(value) {
         (channel.tokensPerSecond === null || typeof channel.tokensPerSecond === "number") &&
         (channel.price === undefined || channel.price === null ||
           (typeof channel.price.input_price === "number" && typeof channel.price.price_currency === "string")) &&
+        (channel.note === undefined || (typeof channel.note === "string" && channel.note.length > 0 && channel.note.length <= CHANNEL_NOTE_MAX_LENGTH)) &&
         ["active", "ready", "cooldown", "failed", "unmeasured"].includes(channel.state),
     );
   });

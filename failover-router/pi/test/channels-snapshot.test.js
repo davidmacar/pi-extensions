@@ -151,6 +151,26 @@ test("a channel whose last measurement failed is reported as failing, not as nev
   assert.match(relai.note, /timed out/);
 });
 
+test("a long provider failure message is truncated to the Channels contract limit", () => {
+  let cache = emptyCache();
+  cache = recordFailure(cache, ref("relai", DEEPSEEK), `503: ${"provider error ".repeat(40)}`, 1_000);
+  const snapshot = build({ speedCache: cache });
+  const deepseek = snapshot.models.find((model) => model.model === DEEPSEEK);
+  const relai = deepseek.channels.find((channel) => channel.channel === "relai");
+  assert.equal(relai.note.length, 200);
+  assert.equal(isChannelsSnapshot(snapshot), true);
+});
+
+test("an empty provider failure message does not produce an invalid note", () => {
+  let cache = emptyCache();
+  cache = recordFailure(cache, ref("relai", DEEPSEEK), "", 1_000);
+  const snapshot = build({ speedCache: cache });
+  const deepseek = snapshot.models.find((model) => model.model === DEEPSEEK);
+  const relai = deepseek.channels.find((channel) => channel.channel === "relai");
+  assert.equal(Object.hasOwn(relai, "note"), false);
+  assert.equal(isChannelsSnapshot(snapshot), true);
+});
+
 test("the card carries the last measurement instant, and null before the first one", () => {
   assert.equal(build().measuredAt, null);
   const cache = recordSample(emptyCache(), ref("znu", DEEPSEEK), 3, 1_234);
